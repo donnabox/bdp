@@ -179,10 +179,23 @@ def inv_record_fields(s, where, inline):
         if isinstance(fs, dict) and 'default' in fs:
             default = fs['default']
             fs = {k: v for k, v in fs.items() if k != 'default'}
+        # A referenced field can constrain the named type locally. Keep
+        # the reference and put its bounds on the field, in source order.
+        prefix = ''
+        if not inline and isinstance(fs, dict) and '$ref' in fs:
+            bounds = {k: v for k, v in fs.items() if k not in ('$ref', 'description')}
+            if bounds and all(
+                (k in ('minLength', 'maxLength') and type(v) is int and v >= 0)
+                or (k in ('minimum', 'maximum') and type(v) in (int, float))
+                for k, v in bounds.items()
+            ):
+                attrs = ', '.join(f'{k} = {v}' for k, v in bounds.items())
+                prefix = '/// jsonschema = { ' + attrs + ' }\n  '
+                fs = {'$ref': fs['$ref']}
         texpr = inv_type(fs, where + '.' + name)
         if default is not None:
             texpr += ' = ' + _default_lit(default, where + '.' + name)
-        fields.append(f'{name}{opt}: {texpr}')
+        fields.append(f'{prefix}{name}{opt}: {texpr}')
     ap = s.get('additionalProperties')
     if isinstance(ap, dict):
         # A typed map `additionalProperties: <schema>` (A5). 0.2.3 has no `map<K,V>`
