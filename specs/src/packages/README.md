@@ -27,7 +27,7 @@ retains the previous generator inputs.
 | ops | `ops/ops.lumen.md` | `specs/generated/packages/ops.lumen` | |
 | stdlib | `stdlib/stdlib.lumen.md` | `specs/generated/packages/stdlib.lumen` | `stdlib/CHANGELOG.md` beside it |
 | batch | [Earlier proposal](batch/batch.lumen.md) | none | Historical receipts and transaction policy. The shared Block lives in operation. |
-| asbuilt | `asbuilt/asbuilt.lumen.md` | `specs/generated/packages/asbuilt.lumen` | **generated, read-only**: written by `scripts/openapi-to-lumen-v0.py` from the beads v0 OpenAPI; checked by `scripts/v0-bridge-check.py` and `scripts/asbuilt-roundtrip.py` |
+| asbuilt | `asbuilt/asbuilt.lumen.md` | `specs/generated/packages/asbuilt.lumen` | Preserve named types when refreshing from Beads v0. Extract with `scripts/lumen-md-extract.py --attrs` and verify with `python3 -B scripts/check-asbuilt-v0.py /path/to/openapi.v0.yaml` using PyYAML and the pinned raw file. |
 
 **The plain `.lumen` form.** Each package is also committed in the older plain-`.lumen` form
 (`///` attribute lines) under `specs/generated/packages/`, for anyone who generates from that

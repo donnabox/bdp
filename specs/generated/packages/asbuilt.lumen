@@ -243,6 +243,7 @@ type BatchCloseRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
   auto_close_molecule: bool = false,
+  claim_next?: ClaimNextFilter,
   force: bool = false,
   /// jsonschema = { minItems = 1, maxItems = 100 }
   items: [ BatchCloseItem ],
@@ -251,6 +252,7 @@ type BatchCloseRequest {
 }
 
 type BatchCloseResponse {
+  claimed_next?: IssueWithCounts,
   outcomes: [ CloseOutcome ],
   ...: any
 }
@@ -460,6 +462,25 @@ type BondRef {
   bond_type: string,
   source_id: string,
   ...: any
+}
+
+/// description: The filter that chooses `BatchCloseRequest.claim_next`'s issue.
+type ClaimNextFilter {
+  assignee?: string,
+  unassigned?: bool,
+  type?: string,
+  exclude_type?: [ string ],
+  label?: [ string ],
+  label_any?: [ string ],
+  exclude_label?: [ string ],
+  label_pattern?: string,
+  label_regex?: string,
+  priority?: integer,
+  parent?: string,
+  metadata_field?: [ string ],
+  has_metadata_key?: string,
+  include_ephemeral: bool = false,
+  include_deferred: bool = false
 }
 
 type ClaimNextRequest {
@@ -927,6 +948,8 @@ type IssuePatchBody {
   assignee?: string,
   /// jsonschema = { maxLength = 255 }
   await_id?: string,
+  /// jsonschema = { maxLength = 255 }
+  closed_by_session?: string,
   defer_until?: Timestamp,
   description?: string,
   design?: string,
@@ -1335,7 +1358,7 @@ type SweepRequest {
   dry_run: bool = false,
   limit?: Int64,
   pattern?: string,
-  protect_live_dependents: bool = false,
+  protect_live_dependents: bool = true,
   protect_referenced: bool = true,
   retain_ids: bool = false,
   tier: "ephemeral" | "durable" | "wisps-plane"
@@ -1527,12 +1550,13 @@ fn applyBatch(
   skip_per_edge_cycle_check?: bool
 ) -> ApplyBatchResponse
 
-/// openapi = { operationId = "batchCloseIssues", operationPath = "v0/batchCloseIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchClose", params = { actor = { in = "body", name = "actor" }, auto_close_molecule = { in = "body", name = "auto_close_molecule" }, force = { in = "body", name = "force" }, items = { in = "body", name = "items" }, session = { in = "body", name = "session" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+/// openapi = { operationId = "batchCloseIssues", operationPath = "v0/batchCloseIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchClose", params = { actor = { in = "body", name = "actor" }, auto_close_molecule = { in = "body", name = "auto_close_molecule" }, claim_next = { in = "body", name = "claim_next" }, force = { in = "body", name = "force" }, items = { in = "body", name = "items" }, session = { in = "body", name = "session" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
 fn batchCloseIssues(
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
   /// jsonschema = { default = false }
   auto_close_molecule?: bool,
+  claim_next?: ClaimNextFilter,
   /// jsonschema = { default = false }
   force?: bool,
   /// jsonschema = { minItems = 1, maxItems = 100 }
@@ -1821,12 +1845,14 @@ fn listBlockedIssues(
   exclude_label?: [ string ]
 ) -> BlockedPage
 
-/// openapi = { operationId = "listBlockingAnnotations", operationPath = "v0/listBlockingAnnotations", kind = "fn", method = "GET", path = "/v0/beads/dependencies/blocking", params = { issue_id = { in = "query", name = "issue_id" }, is_blocked = { in = "query", name = "is_blocked" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+/// openapi = { operationId = "listBlockingAnnotations", operationPath = "v0/listBlockingAnnotations", kind = "fn", method = "GET", path = "/v0/beads/dependencies/blocking", params = { issue_id = { in = "query", name = "issue_id" }, is_blocked = { in = "query", name = "is_blocked" }, is_blocked_column = { in = "query", name = "is_blocked_column" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
 fn listBlockingAnnotations(
   /// jsonschema = { minItems = 1, maxItems = 100 }
   issue_id: [ string ],
   /// jsonschema = { default = false }
-  is_blocked?: bool
+  is_blocked?: bool,
+  /// jsonschema = { default = false }
+  is_blocked_column?: bool
 ) -> BlockingAnnotations
 
 /// openapi = { operationId = "listDependencies", operationPath = "v0/listDependencies", kind = "fn", method = "GET", path = "/v0/beads/dependencies", params = { issue_id = { in = "query", name = "issue_id" }, type = { in = "query", name = "type" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
@@ -2044,7 +2070,7 @@ fn sweepIssues(
   dry_run?: bool,
   limit?: Int64,
   pattern?: string,
-  /// jsonschema = { default = false }
+  /// jsonschema = { default = true }
   protect_live_dependents?: bool,
   /// jsonschema = { default = true }
   protect_referenced?: bool,
