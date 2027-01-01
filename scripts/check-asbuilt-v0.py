@@ -23,6 +23,11 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def same(left, right):
+    # Python compares boolean defaults equal to 0 and 1.
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
 def bindings(text):
     result = {}
     for block in re.findall(r"^---\n(openapi:\n.*?)^---$", text, re.M | re.S):
@@ -56,7 +61,7 @@ def main(path):
         run("openapi-to-lumen-v0.py", original, induced)
         expected = bindings(induced.read_text())
         actual = bindings(source)
-        require(len(expected) == 46 and expected == actual, "HTTP operation metadata drift")
+        require(len(expected) == 46 and same(expected, actual), "HTTP operation metadata drift")
         run("asbuilt-roundtrip.py", SOURCE, EXTRACT)
         functions = re.findall(r"^fn (\w+)\((.*?)\) ->", EXTRACT.read_text(), re.M | re.S)
         require(sorted(name for name, _ in functions) == sorted(actual), "callable drift")
@@ -66,16 +71,29 @@ def main(path):
             ("listBlockingAnnotations", "/// jsonschema = { default = false }\n  is_blocked_column?: bool"),
             ("sweepIssues", "/// jsonschema = { default = true }\n  protect_live_dependents?: bool"),
         ):
-            require(declaration in args[name], f"{name} argument drift")
+            pattern = r"^  " + re.escape(declaration) + r",?$"
+            require(re.search(pattern, args[name], re.M), f"{name} argument drift")
         run("lumen-to-jsonschema.py", EXTRACT, bundle)
         defs = json.loads(bundle.read_text())["$defs"]
+
+    operation, = [op for path in doc["paths"].values() for op in path.values()
+                  if isinstance(op, dict) and op.get("operationId") == "listBlockingAnnotations"]
+    column, = [p for p in operation["parameters"]
+               if p.get("in") == "query" and p.get("name") == "is_blocked_column"]
+    require(column.get("required", False) is False and
+            same(column["schema"], {"type": "boolean", "default": False}),
+            "is_blocked_column query drift")
 
     schemas = doc["components"]["schemas"]
     require(schemas.keys() <= defs.keys(), "missing v0 component")
     filters = schemas["ClaimNextFilter"]["properties"]
-    require(defs["ClaimNextFilter"]["properties"] == {
+    for records in (schemas, defs):
+        record = records["ClaimNextFilter"]
+        require(record.get("required", []) == [] and record.get("additionalProperties") is False,
+                "claim filter must be closed with all fields optional")
+    require(same(defs["ClaimNextFilter"]["properties"], {
         k: {a: b for a, b in v.items() if a != "description"} for k, v in filters.items()
-    }, "claim filter drift")
+    }), "claim filter drift")
     for record, field in (("BatchCloseRequest", "claim_next"),
                           ("BatchCloseResponse", "claimed_next"),
                           ("IssuePatchBody", "closed_by_session"),
@@ -86,7 +104,7 @@ def main(path):
             want = {"$ref": ref["$ref"].replace("#/components/schemas/", "#/$defs/")}
         else:
             want = {k: v for k, v in schema.items() if k != "description"}
-        require(defs[record]["properties"][field] == want, f"{record}.{field} drift")
+        require(same(defs[record]["properties"][field], want), f"{record}.{field} drift")
         require(field not in defs[record].get("required", []), f"{field} must be optional")
     print(f"{len(actual)} bindings, {len(schemas)} named components, {len(filters)} filter fields")
 

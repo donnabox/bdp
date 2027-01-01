@@ -21,6 +21,8 @@
 # model cannot yet express (the model-growth worklist). Exit is still 0 — gaps
 # are data, not failure.
 import re, sys, json
+from decimal import Decimal
+from math import isfinite
 
 # --------------------------------------------------------------------------- io
 def ref_name(ref):
@@ -162,6 +164,14 @@ def _inv_type0(s, where='type'):
     gap(where, f'unhandled inline schema keys {sorted(keys)}')
     return 'any'
 
+def _bound_literal(value):
+    # The attribute reader accepts plain decimals but treats exponents as text.
+    if type(value) is int:
+        return str(value)
+    literal = format(Decimal(str(value)), 'f')
+    return literal if '.' in literal else literal + '.0'
+
+
 def inv_record_fields(s, where, inline):
     # object schema -> "a: T, b?: U, ...: any" (inline) or newline-joined (block).
     props = s.get('properties', {})
@@ -186,10 +196,10 @@ def inv_record_fields(s, where, inline):
             bounds = {k: v for k, v in fs.items() if k not in ('$ref', 'description')}
             if bounds and all(
                 (k in ('minLength', 'maxLength') and type(v) is int and v >= 0)
-                or (k in ('minimum', 'maximum') and type(v) in (int, float))
+                or (k in ('minimum', 'maximum') and (type(v) is int or (type(v) is float and isfinite(v))))
                 for k, v in bounds.items()
             ):
-                attrs = ', '.join(f'{k} = {v}' for k, v in bounds.items())
+                attrs = ', '.join(f'{k} = {_bound_literal(v)}' for k, v in bounds.items())
                 prefix = '/// jsonschema = { ' + attrs + ' }\n  '
                 fs = {'$ref': fs['$ref']}
         texpr = inv_type(fs, where + '.' + name)
